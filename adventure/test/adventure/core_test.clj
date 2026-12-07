@@ -54,3 +54,12 @@
 (deftest information-commands-test
   (doseq [words ["look" "examine laptop" "i" "inventory" "help" "read invitation"]]
     (is (= a/init-state (command a/init-state words)))))
+
+(deftest command-forms-test
+  (doseq [words ["take laptop" "take the laptop"]]
+    (is (contains? (get-in (command a/init-state words) [:adventurer :inventory])
+                   :dead-laptop)))
+  (doseq [words ["look at laptop" "look at the laptop"
+                 "examine laptop" "examine the laptop"
+                 "read the invitation" "charge" "join" "take" "drop"]]
+    (is (= a/init-state (command a/init-state words)))))

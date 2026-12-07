@@ -1,6 +1,5 @@
 (ns adventure.core
-  (:require [clojure.string :as str]
-            [clojure.core.match :refer [match]]))
+  (:require [clojure.string :as str]))
 
 (def init-rooms
   {:entrance {:title "at the career center entrance"
@@ -132,31 +131,28 @@
                  :e :east :east :east :w :west :west :west})
 
 (defn respond [state command]
-  (if-let [dir (or (when (= 1 (count command)) (directions (first command)))
-                   (when (and (= 2 (count command)) (= :go (first command)))
-                     (directions (second command))))]
-    (go state dir)
-    (match command
-      [:look] (look state)
-      [:look :around] (look state)
-      [:examine item] (examine state item)
-      [:examine :the item] (examine state item)
-      [:look :at item] (examine state item)
-      [:look :at :the item] (examine state item)
-      [:read :invitation] (examine state :invitation)
-      [:read :the :invitation] (examine state :invitation)
-      [:i] (inventory state)
-      [:inventory] (inventory state)
-      [:take item] (take-item state item)
-      [:take :the item] (take-item state item)
-      [:drop item] (drop-item state item)
-      [:drop :the item] (drop-item state item)
-      [:charge :laptop] (charge state)
-      [:charge :the :laptop] (charge state)
-      [:join :call] (join-call state)
-      [:join :the :call] (join-call state)
-      [:help] (do (println "Commands: n/s/e/w, go north/south/east/west, look, examine, read invitation, inventory (i), take, drop, charge laptop, join call, quit.") state)
-      [:quit] (quit state)
+  (let [dir (or (when (= 1 (count command)) (directions (first command)))
+                (when (and (= 2 (count command)) (= :go (first command)))
+                  (directions (second command))))
+        item (cond
+               (= 2 (count command)) (second command)
+               (and (= 3 (count command)) (= :the (second command))) (nth command 2))]
+    (cond
+      dir (go state dir)
+      (#{[:look] [:look :around]} command) (look state)
+      (and (= :examine (first command)) item) (examine state item)
+      (and (= :look (first command)) (= :at (second command))
+           (#{3 4} (count command))
+           (or (= 3 (count command)) (= :the (nth command 2))))
+      (examine state (last command))
+      (#{[:read :invitation] [:read :the :invitation]} command) (examine state :invitation)
+      (#{[:i] [:inventory]} command) (inventory state)
+      (and (= :take (first command)) item) (take-item state item)
+      (and (= :drop (first command)) item) (drop-item state item)
+      (#{[:charge :laptop] [:charge :the :laptop]} command) (charge state)
+      (#{[:join :call] [:join :the :call]} command) (join-call state)
+      (= [:help] command) (do (println "Commands: n/s/e/w, go north/south/east/west, look, examine, read invitation, inventory (i), take, drop, charge laptop, join call, quit.") state)
+      (= [:quit] command) (quit state)
       :else (do (println "I don't understand. Type help for commands.") state))))
 
 (defn -main [& args]
