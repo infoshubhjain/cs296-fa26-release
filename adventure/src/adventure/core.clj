@@ -1,6 +1,7 @@
 (ns adventure.core
   (:require [clojure.string :as str]))
 
+;; STARTER STRUCTURE: rooms, items, adventurer, and state maps; game data replaced.
 (def init-rooms
   {:entrance {:title "at the career center entrance"
               :desc "Your interview starts soon. Your laptop is on the bench. A sign points north to reception. Type help for commands."
@@ -40,12 +41,16 @@
 
 (def init-state
   {:rooms init-rooms :items init-items :adventurer init-adventurer})
+;; END STARTER STRUCTURE
 
+;; STARTER CODE: input parsing, unchanged.
 (defn canonicalize [input]
   (->> (str/split (str/lower-case input) #"[^a-z0-9]+")
        (remove str/blank?)
        (mapv keyword)))
+;; END STARTER CODE
 
+;; STARTER CODE: room status, unchanged.
 (defn status [state]
   (let [location (get-in state [:adventurer :location])
         room (get-in state [:rooms location])]
@@ -54,11 +59,14 @@
       (print (str " " (:desc room))))
     (println)
     (update-in state [:adventurer :seen] conj location)))
+;; END STARTER CODE
 
+;; STARTER FUNCTION: movement rewritten with the same exit-map rule.
 (defn go [state dir]
   (if-let [dest (get-in state [:rooms (get-in state [:adventurer :location]) :dir dir])]
     (assoc-in state [:adventurer :location] dest)
     (do (println "You can't go that way.") state)))
+;; END STARTER FUNCTION
 
 (defn look [state]
   (let [room (get-in state [:rooms (get-in state [:adventurer :location])])]
@@ -123,13 +131,16 @@
         (assoc state :done true :won true))
     (do (println "You need to be in the interview room with a charged laptop.") state)))
 
+;; STARTER CODE: quit, unchanged.
 (defn quit [state]
   (println "Goodbye!")
   (assoc state :done true))
+;; END STARTER CODE
 
 (def directions {:n :north :north :north :s :south :south :south
                  :e :east :east :east :w :west :west :west})
 
+;; STARTER FUNCTION: command dispatch rewritten for this game.
 (defn respond [state command]
   (let [dir (or (when (= 1 (count command)) (directions (first command)))
                 (when (and (= 2 (count command)) (= :go (first command)))
@@ -154,7 +165,9 @@
       (= [:help] command) (do (println "Commands: n/s/e/w, go north/south/east/west, look, examine, read invitation, inventory (i), take, drop, charge laptop, join call, quit.") state)
       (= [:quit] command) (quit state)
       :else (do (println "I don't understand. Type help for commands.") state))))
+;; END STARTER FUNCTION
 
+;; STARTER LOOP: the game title was added; the loop is otherwise unchanged.
 (defn -main [& args]
   (println "The Interview Is in Ten Minutes")
   (loop [state init-state]
@@ -168,3 +181,4 @@
         (let [new-state (respond state (canonicalize line))]
           (when-not (:done new-state)
             (recur (update-in new-state [:adventurer :tick] inc))))))))
+;; END STARTER LOOP
