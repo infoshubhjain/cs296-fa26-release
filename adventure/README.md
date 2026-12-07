@@ -1,43 +1,19 @@
-# adventure
+# The Interview Is in Ten Minutes
 
-Starter project for the text adventure. See `adventure.md` for the requirements.
+A small text adventure set in a campus career center. Your invitation has the wrong room number and your laptop is dead. Find the correct room, charge the laptop, and join the interview call.
 
-The code in `src/adventure/core.clj` already runs: you can walk between two rooms
-and quit. Replace the world with your own and add the verbs you need.
+Run from this directory:
 
-## Running it
-
-```
+```sh
 clojure -M:run
 ```
 
-This calls `-main` in `adventure.core`. This is the command used for your demo,
-so make sure it works.
+Type `help` in the game for commands. Movement accepts `n`, `s`, `e`, `w`, full directions, or `go north` and similar phrases. You can also `look`, `examine laptop`, `read invitation`, `take laptop`, `drop laptop`, check `inventory` (`i`), `charge laptop`, `join call`, or `quit`.
 
-## Running the tests
+Run tests with:
 
-```
+```sh
 clojure -M:test
 ```
 
-## Working at a REPL
-
-In VS Code with Calva, jack in (`Ctrl+Alt+C Ctrl+Alt+J`, project type
-**deps.edn**, no aliases) and evaluate forms with `Alt+Enter`.
-
-From a terminal:
-
-```clojure
-$ clojure -M -r
-user=> (require 'adventure.core :reload)
-user=> (in-ns 'adventure.core)
-adventure.core=> (go init-state :south)
-```
-
-## Layout
-
-```
-deps.edn                         dependencies; :run and :test aliases
-src/adventure/core.clj           your game
-test/adventure/core_test.clj     tests
-```
+The game lives in `src/adventure/core.clj`; its tests are in `test/adventure/core_test.clj`.

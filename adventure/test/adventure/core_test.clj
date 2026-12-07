@@ -1,19 +1,56 @@
 (ns adventure.core-test
-  (:require [clojure.test :refer [deftest testing is]]
+  (:require [clojure.test :refer [deftest is testing]]
             [adventure.core :as a]))
 
-;; Add tests for your own actions here.  Actions that print can be tested
-;; with with-out-str, or by checking only the returned state.
+(defn command [state words]
+  (binding [*out* (java.io.StringWriter.)]
+    (a/respond state (a/canonicalize words))))
 
-(deftest canonicalize-test
+(deftest map-and-commands-test
+  (is (>= (count a/init-rooms) 8))
   (is (= [:go :north] (a/canonicalize "Go North!")))
-  (is (= [:take :the :egg] (a/canonicalize "  take  the egg. "))))
+  (doseq [[words dir] [["n" :north] ["north" :north] ["go north" :north]
+                       ["s" :south] ["south" :south] ["go south" :south]
+                       ["e" :east] ["east" :east] ["go east" :east]
+                       ["w" :west] ["west" :west] ["go west" :west]]]
+    (is (= (a/go (assoc-in a/init-state [:adventurer :location] :hallway) dir)
+           (command (assoc-in a/init-state [:adventurer :location] :hallway) words))))
+  (is (= a/init-state (command a/init-state "west"))))
 
-(deftest go-test
-  (testing "moving through an exit"
-    (is (= :grue-pen
-           (get-in (a/go a/init-state :south) [:adventurer :location]))))
-  (testing "no exit that way"
-    (is (= a/init-state
-           (binding [*out* (java.io.StringWriter.)]
-             (a/go a/init-state :east))))))
+(deftest winning-path-test
+  (let [s (-> a/init-state
+              (command "take laptop")
+              (command "north")
+              (command "read invitation")
+              (command "east")
+              (command "east")
+              (command "charge laptop")
+              (command "north")
+              (command "join call"))]
+    (is (:won s))
+    (is (:done s))
+    (is (contains? (get-in s [:adventurer :inventory]) :charged-laptop))
+    (is (not (contains? (get-in s [:adventurer :inventory]) :dead-laptop)))))
+
+(deftest item-rules-test
+  (testing "items must be present and carried for charging"
+    (is (= a/init-state (command a/init-state "take charger")))
+    (is (= a/init-state (command a/init-state "charge laptop")))
+    (is (= a/init-state (command a/init-state "drop laptop")))
+    (let [s (-> a/init-state (command "take laptop") (command "drop laptop"))]
+      (is (contains? (get-in s [:rooms :entrance :contents]) :dead-laptop))
+      (is (not (contains? (get-in s [:adventurer :inventory]) :dead-laptop)))))
+  (testing "a dead laptop cannot win"
+    (is (not (:won (command (assoc-in a/init-state [:adventurer :location] :interview-room)
+                            "join call")))))
+  (testing "the transformed laptop can be dropped and taken again"
+    (let [s (-> a/init-state (command "take laptop")
+                (assoc-in [:adventurer :location] :charging-station)
+                (command "charge laptop")
+                (command "drop laptop")
+                (command "take laptop"))]
+      (is (contains? (get-in s [:adventurer :inventory]) :charged-laptop)))))
+
+(deftest information-commands-test
+  (doseq [words ["look" "examine laptop" "i" "inventory" "help" "read invitation"]]
+    (is (= a/init-state (command a/init-state words)))))

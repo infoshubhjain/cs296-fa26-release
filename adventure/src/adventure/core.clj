@@ -2,57 +2,52 @@
   (:require [clojure.string :as str]
             [clojure.core.match :refer [match]]))
 
-;; # Adventure
-;;
-;; A starting point for the adventure project.  This runs as-is: you can walk
-;; between the two rooms and quit.  Everything else is up to you.
-;; See adventure.md for the requirements.
-
-;; # The world
-
 (def init-rooms
-  {:foyer {:desc "The walls are freshly painted but do not have any pictures.  You get the feeling it was just created for a game or something."
-           :title "in the foyer"
-           :dir {:south :grue-pen}
-           :contents #{:raw-egg}}
-   :grue-pen {:desc "It is very dark.  You are about to be eaten by a grue."
-              :title "in the grue pen"
-              :dir {:north :foyer}
-              :contents #{}}})
+  {:entrance {:title "at the career center entrance"
+              :desc "Your interview starts soon. Your laptop is on the bench. A sign points north to reception. Type help for commands."
+              :dir {:north :reception} :contents #{:dead-laptop}}
+   :reception {:title "at reception"
+               :desc "The receptionist says, 'The room on your invitation changed. Read it again; the new room is written on the back.' The hallway is east, and the waiting area is north."
+               :dir {:south :entrance :east :hallway :north :waiting-area} :contents #{}}
+   :waiting-area {:title "in the waiting area"
+                  :desc "Other candidates are rehearsing introductions. A notice says the interview room is east."
+                  :dir {:south :reception :east :interview-room} :contents #{}}
+   :hallway {:title "in the hallway"
+             :desc "Signs point north to IT, south to the cafe, and east to the charging station."
+             :dir {:west :reception :north :it-desk :south :cafe :east :charging-station} :contents #{}}
+   :cafe {:title "in the cafe"
+          :desc "The espresso machine is louder than any interview call. A door east leads to a quiet booth."
+          :dir {:north :hallway :east :quiet-booth} :contents #{}}
+   :quiet-booth {:title "in the quiet booth"
+                 :desc "A sign says video calls here are reserved for staff. Your interview is in the room upstairs."
+                 :dir {:west :cafe :north :charging-station} :contents #{}}
+   :it-desk {:title "at the IT desk"
+             :desc "The technician points you to the charging station, south of here through the hallway."
+             :dir {:south :hallway} :contents #{}}
+   :charging-station {:title "at the charging station"
+                      :desc "A working charger is plugged into the wall. You can charge your laptop here."
+                      :dir {:west :hallway :south :quiet-booth :north :interview-room} :contents #{}}
+   :interview-room {:title "in the interview room"
+                    :desc "Room 204. The interviewer is waiting on a video call. Join the call with a charged laptop."
+                    :dir {:west :waiting-area :south :charging-station} :contents #{}}})
 
 (def init-items
-  {:raw-egg {:desc "This is a raw egg.  You probably want to cook it before eating it."
-             :name "a raw egg"}})
+  {:dead-laptop {:name "a dead laptop" :desc "Your laptop has no battery. Find a place to charge it."}
+   :charged-laptop {:name "a charged laptop" :desc "Your laptop is charged and ready for the interview."}
+   :invitation {:name "an invitation" :desc "The front says Room 102. On the back: CHANGE OF ROOM — 204."}})
 
 (def init-adventurer
-  {:location :foyer
-   :inventory #{}
-   :tick 0
-   :seen #{}})
+  {:location :entrance :inventory #{:invitation} :tick 0 :seen #{}})
 
 (def init-state
-  {:rooms init-rooms
-   :items init-items
-   :adventurer init-adventurer})
+  {:rooms init-rooms :items init-items :adventurer init-adventurer})
 
-;; # Parsing
-
-(defn canonicalize
-  "Turn an input line into a vector of keywords.
-  \"Go North!\" => [:go :north]"
-  [input]
+(defn canonicalize [input]
   (->> (str/split (str/lower-case input) #"[^a-z0-9]+")
        (remove str/blank?)
        (mapv keyword)))
 
-;; # Actions
-;;
-;; Unlike the interaction MP, these actions print their output directly and
-;; return only the new state.
-
-(defn status
-  "Say where the adventurer is.  Give the long description on the first visit."
-  [state]
+(defn status [state]
   (let [location (get-in state [:adventurer :location])
         room (get-in state [:rooms location])]
     (print (str "You are " (:title room) "."))
@@ -61,46 +56,118 @@
     (println)
     (update-in state [:adventurer :seen] conj location)))
 
-(defn go
-  "Move in direction dir, if there is an exit that way."
-  [state dir]
+(defn go [state dir]
+  (if-let [dest (get-in state [:rooms (get-in state [:adventurer :location]) :dir dir])]
+    (assoc-in state [:adventurer :location] dest)
+    (do (println "You can't go that way.") state)))
+
+(defn look [state]
+  (let [room (get-in state [:rooms (get-in state [:adventurer :location])])]
+    (println (:desc room))
+    (when (seq (:contents room))
+      (println "You see" (str/join ", " (map #(get-in state [:items % :name]) (:contents room))) "."))
+    (println "Exits:" (str/join ", " (map name (keys (:dir room)))))
+    state))
+
+(defn item-here [state word]
+  (some #(when (= word (if (= % :invitation) :invitation :laptop)) %)
+        (concat (get-in state [:adventurer :inventory])
+                (get-in state [:rooms (get-in state [:adventurer :location]) :contents]))))
+
+(defn examine [state word]
+  (if-let [item (item-here state word)]
+    (println (get-in state [:items item :desc]))
+    (println "You don't see that here."))
+  state)
+
+(defn inventory [state]
+  (println "You carry:"
+           (if-let [items (seq (get-in state [:adventurer :inventory]))]
+             (str/join ", " (map #(get-in state [:items % :name]) items))
+             "nothing"))
+  state)
+
+(defn take-item [state word]
   (let [location (get-in state [:adventurer :location])
-        dest (get-in state [:rooms location :dir dir])]
-    (if (nil? dest)
-      (do (println "You can't go that way.")
-          state)
-      (assoc-in state [:adventurer :location] dest))))
+        item (some #(when (= word (if (= % :invitation) :invitation :laptop)) %)
+                   (get-in state [:rooms location :contents]))]
+    (if item
+      (do (println "Taken.")
+          (-> state
+              (update-in [:rooms location :contents] disj item)
+              (update-in [:adventurer :inventory] conj item)))
+      (do (println "You can't take that here.") state))))
+
+(defn drop-item [state word]
+  (let [item (some #(when (= word (if (= % :invitation) :invitation :laptop)) %)
+                   (get-in state [:adventurer :inventory]))]
+    (if item
+      (do (println "Dropped.")
+          (-> state
+              (update-in [:adventurer :inventory] disj item)
+              (update-in [:rooms (get-in state [:adventurer :location]) :contents] conj item)))
+      (do (println "You aren't carrying that.") state))))
+
+(defn charge [state]
+  (cond
+    (not= :charging-station (get-in state [:adventurer :location]))
+    (do (println "You need the charging station.") state)
+    (contains? (get-in state [:adventurer :inventory]) :dead-laptop)
+    (do (println "You charge your laptop. It's ready for the interview.")
+        (update-in state [:adventurer :inventory] #(-> % (disj :dead-laptop) (conj :charged-laptop))))
+    :else (do (println "You need to carry a dead laptop to charge it.") state)))
+
+(defn join-call [state]
+  (if (and (= :interview-room (get-in state [:adventurer :location]))
+           (contains? (get-in state [:adventurer :inventory]) :charged-laptop))
+    (do (println "You join the call in Room 204. The interviewer smiles. You made it!")
+        (assoc state :done true :won true))
+    (do (println "You need to be in the interview room with a charged laptop.") state)))
 
 (defn quit [state]
   (println "Goodbye!")
   (assoc state :done true))
 
-;; # Dispatch
+(def directions {:n :north :north :north :s :south :south :south
+                 :e :east :east :east :w :west :west :west})
 
-(defn respond
-  "Given a state and a canonicalized command, carry it out and return the new state."
-  [state command]
-  (match command
-    [:north]       (go state :north)
-    [:go :north]   (go state :north)
-    [:south]       (go state :south)
-    [:go :south]   (go state :south)
-    ;; TODO: n/s/e/w, east, west, look, examine, inventory, take, drop, ...
-    [:quit]        (quit state)
-    :else          (do (println "I don't understand.") state)))
+(defn respond [state command]
+  (if-let [dir (or (when (= 1 (count command)) (directions (first command)))
+                   (when (and (= 2 (count command)) (= :go (first command)))
+                     (directions (second command))))]
+    (go state dir)
+    (match command
+      [:look] (look state)
+      [:look :around] (look state)
+      [:examine item] (examine state item)
+      [:examine :the item] (examine state item)
+      [:look :at item] (examine state item)
+      [:look :at :the item] (examine state item)
+      [:read :invitation] (examine state :invitation)
+      [:read :the :invitation] (examine state :invitation)
+      [:i] (inventory state)
+      [:inventory] (inventory state)
+      [:take item] (take-item state item)
+      [:take :the item] (take-item state item)
+      [:drop item] (drop-item state item)
+      [:drop :the item] (drop-item state item)
+      [:charge :laptop] (charge state)
+      [:charge :the :laptop] (charge state)
+      [:join :call] (join-call state)
+      [:join :the :call] (join-call state)
+      [:help] (do (println "Commands: n/s/e/w, go north/south/east/west, look, examine, read invitation, inventory (i), take, drop, charge laptop, join call, quit.") state)
+      [:quit] (quit state)
+      :else (do (println "I don't understand. Type help for commands.") state))))
 
-;; # Main loop
-
-(defn -main
-  "Initialize the adventure.  Run with `clojure -M:run`."
-  [& args]
+(defn -main [& args]
+  (println "The Interview Is in Ten Minutes")
   (loop [state init-state]
     (let [state (status state)
           _ (println "What do you want to do?")
           _ (print "> ")
           _ (flush)
           line (read-line)]
-      (if (nil? line)                   ; end of input (Ctrl+D)
+      (if (nil? line)
         (quit state)
         (let [new-state (respond state (canonicalize line))]
           (when-not (:done new-state)
